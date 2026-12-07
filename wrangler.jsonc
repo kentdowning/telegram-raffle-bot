@@ -1,0 +1,35 @@
+// Cloudflare Workers configuration for the raffle bot.
+// Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "telegram-raffle-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // The raffle database. No "database_id" here on purpose: Cloudflare creates
+  // the database automatically the first time the Worker is deployed
+  // ("automatic provisioning"). Self-hosters can add their own database_id.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "telegram-raffle-bot-db"
+    }
+  ],
+
+  // Daily clean-up of old raffle data (03:17 UTC). Clean-up also runs
+  // whenever the bot receives a message or button tap.
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  },
+
+  // Settings that are not secret. The bot token and webhook secret are
+  // secrets: set them in the Cloudflare dashboard, never in this file.
+  "vars": {
+    "RETENTION_DAYS": "14",
+    "OPEN_RAFFLE_MAX_DAYS": "60"
+  },
+
+  "observability": {
+    "enabled": true
+  }
+}
