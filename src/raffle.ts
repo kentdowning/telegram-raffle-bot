@@ -391,6 +391,21 @@ export class RaffleService {
     };
   }
 
+  /**
+   * Telegram sometimes upgrades a basic group to a "supergroup", which gives it
+   * a new chat ID. Moves this group's raffles to the new ID so they keep working.
+   * Safe to call more than once. Returns how many raffles were moved.
+   */
+  async migrateChat(fromChatId: number, toChatId: number): Promise<number> {
+    await this.ready();
+    if (fromChatId === toChatId) return 0;
+    const result = await this.db
+      .prepare("UPDATE raffles SET chat_id = ? WHERE chat_id = ?")
+      .bind(toChatId, fromChatId)
+      .run();
+    return result.meta.changes;
+  }
+
   async cancel(raffleId: number): Promise<CancelResult> {
     await this.ready();
     const now = this.now();

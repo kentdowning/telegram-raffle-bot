@@ -347,6 +347,63 @@ describe("/reroll and /cancel", () => {
   });
 });
 
+describe("group upgraded to a supergroup", () => {
+  async function serviceMessage(h: ReturnType<typeof harness>, chatId: number, field: Record<string, number>) {
+    await h.bot.handleUpdate({
+      update_id: updateId++,
+      message: { message_id: 1, date: 0, chat: { id: chatId, type: chatId < -1e12 ? "supergroup" : "group", title: "Test" }, from: ORGANIZER, ...field },
+    } as unknown as Update);
+  }
+
+  for (const via of ["old group's notice", "new supergroup's notice"] as const) {
+    it(`keeps the raffle working under the new chat ID (via the ${via})`, async () => {
+      const h = harness();
+      const raffle = await startedRaffle(h);
+      await h.tap(MEMBER, `e:${raffle.id}`);
+      const newChatId = -1001234567890 - Math.abs(h.chatId);
+
+      if (via === "old group's notice") await serviceMessage(h, h.chatId, { migrate_to_chat_id: newChatId });
+      else await serviceMessage(h, newChatId, { migrate_from_chat_id: h.chatId });
+
+      expect((await h.service.getActiveRaffle(newChatId))?.id).toBe(raffle.id);
+      expect(await h.service.getActiveRaffle(h.chatId)).toBeNull();
+
+      // Taps on the (moved) raffle message in the supergroup still count, and dedupe still works.
+      await h.tap(MEMBER2, `e:${raffle.id}`, newChatId);
+      expect(h.last("answerCallbackQuery")?.payload.text).toBe("You're in! Good luck 🍀");
+      await h.tap(MEMBER, `e:${raffle.id}`, newChatId);
+      expect(h.last("answerCallbackQuery")?.payload.text).toBe("You're already entered.");
+
+      // Draw and reroll from the supergroup.
+      const inNewChat = (text: string) =>
+        h.bot.handleUpdate({
+          update_id: updateId++,
+          message: {
+            message_id: 900,
+            date: 0,
+            chat: { id: newChatId, type: "supergroup", title: "Test" },
+            from: ORGANIZER,
+            text,
+            entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }],
+          },
+        } as unknown as Update);
+      await inNewChat(`/draw@${BOT_USERNAME}`);
+      expect((await h.service.getRaffle(raffle.id))?.status).toBe("drawn");
+      await inNewChat(`/reroll@${BOT_USERNAME}`);
+      expect(h.textOf(h.last("sendMessage"))).toContain("Reroll");
+    });
+  }
+
+  it("a repeated notice changes nothing", async () => {
+    const h = harness();
+    const raffle = await startedRaffle(h);
+    const newChatId = -1009876543210 - Math.abs(h.chatId);
+    await serviceMessage(h, h.chatId, { migrate_to_chat_id: newChatId });
+    await serviceMessage(h, newChatId, { migrate_from_chat_id: h.chatId });
+    expect((await h.service.getRaffle(raffle.id))?.chatId).toBe(newChatId);
+  });
+});
+
 describe("restart", () => {
   it("a freshly started bot still knows the raffle and its entrants", async () => {
     const h = harness();

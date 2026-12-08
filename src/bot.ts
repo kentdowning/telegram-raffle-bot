@@ -121,6 +121,20 @@ export function createBot(token: string, options: BotOptions): Bot {
     return null;
   }
 
+  // ---- Group upgraded to a supergroup (it gets a new chat ID) ----
+  // Telegram posts a service message in both the old group and the new supergroup;
+  // bots receive service messages even with privacy mode on. Either one moves the raffles.
+
+  bot.on("message:migrate_to_chat_id", async (ctx) => {
+    const moved = await service.migrateChat(ctx.chat.id, ctx.message.migrate_to_chat_id);
+    console.log(`group ${ctx.chat.id} became supergroup ${ctx.message.migrate_to_chat_id}; moved ${moved} raffle(s)`);
+  });
+
+  bot.on("message:migrate_from_chat_id", async (ctx) => {
+    const moved = await service.migrateChat(ctx.message.migrate_from_chat_id, ctx.chat.id);
+    console.log(`supergroup ${ctx.chat.id} came from group ${ctx.message.migrate_from_chat_id}; moved ${moved} raffle(s)`);
+  });
+
   // ---- Private chat: explain how to use the bot ----
 
   bot.chatType("private").command(["start", "help"], async (ctx) => {
@@ -210,8 +224,14 @@ export function createBot(token: string, options: BotOptions): Bot {
     const raffle = await service.getRaffle(raffleId);
     if (!raffle) return void (await ctx.answerCallbackQuery({ text: POPUP.notFound }));
     // Button data can be forged by modified clients, so check the button really is on this raffle's group message.
-    if (ctx.callbackQuery.message?.chat.id !== raffle.chatId) {
+    const tapped = ctx.callbackQuery.message;
+    if (tapped?.chat.id !== raffle.chatId) {
       return void (await ctx.answerCallbackQuery({ text: POPUP.wrongChat, show_alert: true }));
+    }
+    // The raffle message can get a new ID (e.g. when the group is upgraded); follow it.
+    if (raffle.messageId !== tapped.message_id) {
+      await service.setMessageId(raffle.id, tapped.message_id);
+      raffle.messageId = tapped.message_id;
     }
 
     if (action === "e") {
