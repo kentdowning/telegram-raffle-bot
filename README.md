@@ -216,6 +216,9 @@ and writes.
   bot can edit a message. If lots of people tap Enter at once, a count update
   may be skipped until the next tap. Every entry is still recorded, and the
   final count is shown at the draw.
+- **Group upgrades are handled.** Telegram sometimes turns a group into a
+  "supergroup" (for example when someone joins by invite link), which gives
+  it a new ID. The bot notices and moves any raffles to the new ID.
 - **Deleting the raffle message** doesn't stop the raffle. The organizer can
   still `/draw@YourBotName` or `/cancel@YourBotName`.
 
